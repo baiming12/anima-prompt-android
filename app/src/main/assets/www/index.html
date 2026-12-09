@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <title>Anima 提示词助手</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1 class="brand-title">Anima 提示词助手</h1>
+        <p class="brand-sub" id="dbStatusBadge">词库加载中…</p>
+      </div>
+    </div>
+    <button type="button" class="pill-btn" id="quickGenTopBtn" title="直连 Nightmare Mobile 生图">⚡ 生图</button>
+  </header>
+
+  <main class="main-scroll">
+    <!-- ==================== TAB 1: 转换 ==================== -->
+    <section class="tab-panel active" data-tab="convert">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">中文描述（支持中英混输）</span>
+          <div class="head-actions">
+            <span class="muted" id="inputCharCount">0 字</span>
+            <button type="button" class="mini-btn" id="clearInputBtn">清空</button>
+          </div>
+        </div>
+        <textarea id="cnInput" class="textarea" rows="4" placeholder="例如：一个女孩坐在教室窗边，回头看镜头微笑，午后阳光照进来，穿着校服，长发，逆光"></textarea>
+
+        <div class="field-block">
+          <label class="field-label" for="naturalEnInput">英文自然语言补充（可选，Anima 擅长用短句描述复杂动作）</label>
+          <textarea id="naturalEnInput" class="textarea mono" rows="2" placeholder="e.g. She opens the window and looks back softly with a warm smile."></textarea>
+        </div>
+
+        <div class="quick-bar">
+          <select id="quickPresetSelect" class="select flex-1" aria-label="选择画师串"></select>
+          <button type="button" class="icon-btn" id="quickRandomBtn" title="随机切换一套画师串">🎲</button>
+        </div>
+
+        <div class="chip-row">
+          <label class="chip-toggle"><input type="checkbox" id="toggleArtistPreset"><span>套用画师串</span></label>
+          <label class="chip-toggle"><input type="checkbox" id="togglePermPrefix"><span>常驻前置</span></label>
+          <label class="chip-toggle"><input type="checkbox" id="togglePermSuffix"><span>常驻后置</span></label>
+          <label class="chip-toggle"><input type="checkbox" id="togglePermNegative"><span>常驻负面</span></label>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn primary flex-1" id="convertBtn">转换提示词</button>
+          <button type="button" class="btn accent" id="convertAndGenBtn">⚡ 转换并生图</button>
+        </div>
+      </div>
+
+      <!-- 未消化提醒 -->
+      <div class="card warn-card hidden" id="missCard">
+        <div class="card-head">
+          <span class="card-title" id="missSummary">未消化原文</span>
+          <button type="button" class="mini-btn" id="toggleMissDetailBtn">展开</button>
+        </div>
+        <p class="hint" id="missTip">这些词未进 Prompt。复杂动作建议写在上面的英文自然语言栏，常用词可点 + 加入自定义词典。</p>
+        <div class="miss-list hidden" id="missList"></div>
+      </div>
+
+      <!-- 完整正面提示词 -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <span class="card-title">完整正面提示词</span>
+            <span class="badge" id="posStat">0 tag</span>
+          </div>
+          <button type="button" class="mini-btn primary-tint" id="copyPosBtn">复制正面</button>
+        </div>
+        <textarea id="posOutput" class="textarea mono output-box" rows="5" placeholder="转换后自动拼接：常驻前置 + 画师串 + 转换标签 + 英文补充"></textarea>
+      </div>
+
+      <!-- 完整负面提示词 -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <span class="card-title">完整负面提示词</span>
+            <span class="badge" id="negStat">0 tag</span>
+          </div>
+          <button type="button" class="mini-btn primary-tint" id="copyNegBtn">复制负面</button>
+        </div>
+        <textarea id="negOutput" class="textarea mono output-box" rows="3" placeholder="常驻负面 + 当前画师串专属负面"></textarea>
+      </div>
+
+      <!-- 分类明细（可折叠） -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">分类明细（动作姿势 / 场景背景 / 补充细节）</span>
+          <button type="button" class="mini-btn" id="toggleGroupsBtn">展开</button>
+        </div>
+        <div id="groupsContainer" class="groups-container hidden"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 画师串 & 常驻词 ==================== -->
+    <section class="tab-panel" data-tab="presets">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">常驻正面 / 负面提示词（全局生效）</span>
+          <button type="button" class="mini-btn" id="resetPermBtn">恢复默认</button>
+        </div>
+        <div class="field-block">
+          <label class="switch-row">
+            <input type="checkbox" id="permEnablePrefix">
+            <span>启用常驻前置正面（质量词 / score / newest）</span>
+          </label>
+          <textarea id="permPrefixInput" class="textarea mono" rows="2"></textarea>
+        </div>
+        <div class="field-block">
+          <label class="switch-row">
+            <input type="checkbox" id="permEnableSuffix">
+            <span>启用常驻后置正面（光影 / 笔触 / 氛围词）</span>
+          </label>
+          <textarea id="permSuffixInput" class="textarea mono" rows="2" placeholder="可选，例如：cinematic lighting, depth of field"></textarea>
+        </div>
+        <div class="field-block">
+          <label class="switch-row">
+            <input type="checkbox" id="permEnableNegative">
+            <span>启用常驻负面提示词</span>
+          </label>
+          <textarea id="permNegativeInput" class="textarea mono" rows="3"></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">多套画师串预设库</span>
+          <div class="head-actions">
+            <button type="button" class="mini-btn" id="importPresetsBtn">导入</button>
+            <button type="button" class="mini-btn" id="exportPresetsBtn">导出</button>
+          </div>
+        </div>
+
+        <label class="switch-row" style="margin-bottom: 10px;">
+          <input type="checkbox" id="randomPresetToggle">
+          <span>每次转换 / 生图时随机抽取一套非空画师串</span>
+        </label>
+
+        <div class="preset-list" id="presetList"></div>
+
+        <div class="btn-row" style="margin-top: 10px;">
+          <button type="button" class="btn secondary flex-1" id="addPresetBtn">+ 新建画师串</button>
+          <button type="button" class="btn secondary" id="dupPresetBtn">复制当前</button>
+        </div>
+      </div>
+
+      <div class="card" id="presetEditorCard">
+        <div class="card-head">
+          <span class="card-title">编辑当前画师串</span>
+          <button type="button" class="mini-btn danger" id="delPresetBtn">删除</button>
+        </div>
+        <div class="field-block">
+          <label class="field-label" for="presetNameInput">预设名称</label>
+          <input type="text" id="presetNameInput" class="input" maxlength="40" placeholder="例如：Anima 暗调厚涂">
+        </div>
+        <div class="field-block">
+          <label class="field-label" for="presetPrefixInput">画师串前置正面（Anima 画师名记得加 @，如 @ask \(askzy\)）</label>
+          <textarea id="presetPrefixInput" class="textarea mono" rows="3" placeholder="(@artist_a:1.0), (@artist_b:0.7)"></textarea>
+        </div>
+        <div class="field-block">
+          <label class="field-label" for="presetSuffixInput">画师串后置正面（可选）</label>
+          <textarea id="presetSuffixInput" class="textarea mono" rows="2" placeholder="painterly, dramatic rim light"></textarea>
+        </div>
+        <div class="field-block">
+          <label class="field-label" for="presetNegativeInput">画师串专属负面（可选，自动与常驻负面合并去重）</label>
+          <textarea id="presetNegativeInput" class="textarea mono" rows="2" placeholder="overexposed, flat color"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: 生图（Nightmare Mobile） ==================== -->
+    <section class="tab-panel" data-tab="generate">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Nightmare Mobile / SD WebUI 连接</span>
+          <button type="button" class="mini-btn" id="fetchModelsBtn">刷新模型</button>
+        </div>
+        <div class="field-block">
+          <label class="field-label" for="apiBaseInput">本地 API 地址</label>
+          <input type="text" id="apiBaseInput" class="input mono" placeholder="http://127.0.0.1:7860">
+        </div>
+        <div class="field-block">
+          <label class="field-label" for="apiAuthInput">认证令牌 / 账号密码（不含 : 走 Bearer，含 : 走 Basic，无认证留空）</label>
+          <input type="password" id="apiAuthInput" class="input mono" autocomplete="off" placeholder="Nightmare Mobile Bearer 令牌或 用户名:密码">
+        </div>
+        <div class="field-block">
+          <label class="field-label" for="apiModelInput">模型名称（留空则直接使用 Nightmare Mobile 当前已加载模型）</label>
+          <input type="text" id="apiModelInput" class="input mono" placeholder="留空使用当前模型（如 WAI Anima v1 Turbo）">
+          <select id="apiModelSelect" class="select hidden" style="margin-top: 8px;"></select>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">生成参数（默认适配 WAI Anima v1 Turbo）</span>
+        </div>
+        <div class="size-chips">
+          <button type="button" class="size-chip" data-size="1024x1024">1024×1024</button>
+          <button type="button" class="size-chip" data-size="832x1216">832×1216 竖</button>
+          <button type="button" class="size-chip" data-size="1216x832">1216×832 横</button>
+          <button type="button" class="size-chip" data-size="896x1152">896×1152</button>
+        </div>
+        <div class="grid-2">
+          <div class="field-block">
+            <label class="field-label" for="apiWidthInput">宽度 Width</label>
+            <input type="number" id="apiWidthInput" class="input mono" min="256" max="2048" step="64">
+          </div>
+          <div class="field-block">
+            <label class="field-label" for="apiHeightInput">高度 Height</label>
+            <input type="number" id="apiHeightInput" class="input mono" min="256" max="2048" step="64">
+          </div>
+          <div class="field-block">
+            <label class="field-label" for="apiStepsInput">步数 Steps</label>
+            <input type="number" id="apiStepsInput" class="input mono" min="1" max="100" step="1">
+          </div>
+          <div class="field-block">
+            <label class="field-label" for="apiCfgInput">CFG Scale</label>
+            <input type="number" id="apiCfgInput" class="input mono" min="1" max="20" step="0.5">
+          </div>
+          <div class="field-block">
+            <label class="field-label" for="apiSamplerInput">采样器 Sampler</label>
+            <select id="apiSamplerInput" class="select">
+              <option value="Euler a">Euler a</option>
+              <option value="Euler">Euler</option>
+              <option value="DPM++ 2M">DPM++ 2M</option>
+              <option value="DPM++ 2M SDE">DPM++ 2M SDE</option>
+              <option value="DPM++ SDE">DPM++ SDE</option>
+              <option value="ER SDE">ER SDE</option>
+              <option value="LCM">LCM</option>
+            </select>
+          </div>
+          <div class="field-block">
+            <label class="field-label" for="apiSeedInput">种子 Seed（-1 随机）</label>
+            <input type="number" id="apiSeedInput" class="input mono" step="1">
+          </div>
+        </div>
+        <details class="fold">
+          <summary>高级额外参数（JSON 对象，可选）</summary>
+          <textarea id="apiExtraJsonInput" class="textarea mono" rows="2" placeholder='例如：{"scheduler": "SGM Uniform"}'></textarea>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">生图结果</span>
+          <span class="muted" id="genStatusText">待命</span>
+        </div>
+        <div class="btn-row" style="margin-bottom: 12px;">
+          <button type="button" class="btn accent flex-1" id="generateNowBtn">⚡ 立即生图</button>
+          <button type="button" class="btn secondary hidden" id="saveGalleryBtn">保存相册</button>
+        </div>
+        <div class="preview-box" id="previewBox">
+          <span class="muted">点击「立即生图」后将在此预览图片</span>
+        </div>
+        <div class="gen-meta hidden" id="genMetaRow">
+          <span class="muted mono" id="genSeedInfo"></span>
+          <button type="button" class="mini-btn" id="lockSeedBtn">锁定此种子</button>
+        </div>
+        <div class="history-strip hidden" id="historyStrip"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: 词库 ==================== -->
+    <section class="tab-panel" data-tab="dict">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">离线词库与 Anima 校验表</span>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-item">
+            <div class="stat-num">331</div>
+            <div class="stat-label">核心精选词典</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-num" id="extDbStat">--</div>
+            <div class="stat-label">SQLite 扩展词库</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-num" id="csvTagStat">未导入</div>
+            <div class="stat-label">Anima 官方校验表</div>
+          </div>
+        </div>
+
+        <p class="hint" style="margin-top: 10px;">
+          原项目因 GPL 许可未内置 <code>Anima-preview.csv</code>。你可以从手机本地导入该 CSV 以启用严格校验扩展词库，或手动开启下方「无 CSV 时仍启用扩展词库」开关。
+        </p>
+
+        <div class="btn-row" style="margin-top: 10px;">
+          <button type="button" class="btn primary flex-1" id="importCsvBtn">导入 Anima-preview.csv</button>
+          <button type="button" class="btn secondary" id="clearCsvBtn">清除 CSV</button>
+        </div>
+
+        <div style="margin-top: 12px;">
+          <label class="switch-row">
+            <input type="checkbox" id="dictUseExtToggle">
+            <span>启用 33 万条 SQLite 扩展词库</span>
+          </label>
+          <label class="switch-row" style="margin-top: 8px;">
+            <input type="checkbox" id="dictAllowUnverifiedToggle">
+            <span>无 CSV 时仍允许未校验扩展词库（覆盖率更高，但少数冷门词模型可能不认）</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">自定义别名词典（user_dict）</span>
+          <div class="head-actions">
+            <button type="button" class="mini-btn" id="importUserDictBtn">导入</button>
+            <button type="button" class="mini-btn" id="exportUserDictBtn">导出</button>
+          </div>
+        </div>
+        <div class="grid-3">
+          <input type="text" id="udCnInput" class="input" placeholder="中文词（如：银狐耳）">
+          <select id="udGroupSelect" class="select">
+            <option value="动作姿势">动作姿势</option>
+            <option value="场景背景">场景背景</option>
+            <option value="补充细节" selected>补充细节</option>
+          </select>
+          <input type="text" id="udTagInput" class="input mono" placeholder="英文 tag（white fox ears）">
+        </div>
+        <button type="button" class="btn secondary full-width" id="addUserDictBtn" style="margin-top: 8px;">+ 添加到自定义词典</button>
+        <div class="ud-list" id="userDictList"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <button type="button" class="nav-btn active" data-target="convert">
+      <span class="nav-ico">✦</span><span>转换</span>
+    </button>
+    <button type="button" class="nav-btn" data-target="presets">
+      <span class="nav-ico">🎨</span><span>画师串</span>
+    </button>
+    <button type="button" class="nav-btn" data-target="generate">
+      <span class="nav-ico">⚡</span><span>生图</span>
+    </button>
+    <button type="button" class="nav-btn" data-target="dict">
+      <span class="nav-ico">📚</span><span>词库</span>
+    </button>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+  <input type="file" id="browserFileInput" class="hidden">
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
