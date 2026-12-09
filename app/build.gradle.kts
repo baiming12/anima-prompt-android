@@ -11,8 +11,8 @@ android {
         applicationId = "com.baiming.animaprompt"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.2.2"
     }
 
     val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")

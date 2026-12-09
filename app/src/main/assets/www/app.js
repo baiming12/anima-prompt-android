@@ -1002,6 +1002,14 @@ function bindEvents() {
     });
 
     // LoRA 触发词管理与剪贴板互导
+    $('toggleLoraManageBtn').addEventListener('click', () => {
+        const hidden = $('loraManagePanel').classList.toggle('hidden');
+        $('toggleLoraManageBtn').textContent = hidden ? '添加 / 管理 LoRA 触发词 ▾' : '收起 LoRA 管理 ▴';
+    });
+    $('toggleExtraJsonBtn').addEventListener('click', () => {
+        const hidden = $('extraJsonPanel').classList.toggle('hidden');
+        $('toggleExtraJsonBtn').textContent = hidden ? '高级额外参数（JSON，可选）▾' : '收起高级额外参数 ▴';
+    });
     $('addLoraBtn').addEventListener('click', () => {
         const name = $('loraNameInput').value.trim();
         const trigger = $('loraTriggerInput').value.trim();

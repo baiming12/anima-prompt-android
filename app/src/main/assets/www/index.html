@@ -180,7 +180,7 @@
         <div class="grid-2">
           <div class="field-block" style="margin-top:0;">
             <label class="field-label" for="presetNameInput">预设名称</label>
-            <input type="text" id="presetNameInput" class="input" maxlength="40" placeholder="例如：暗夜电影厚涂">
+            <input type="text" id="presetNameInput" class="input" placeholder="例如：暗夜电影厚涂">
           </div>
           <div class="field-block" style="margin-top:0;">
             <label class="field-label" for="presetGroupSelect">所属模型分组</label>
@@ -225,10 +225,11 @@
 
         <div class="lora-chips" id="manageLoraChips"></div>
 
-        <details class="fold" style="margin-top:10px;">
-          <summary>添加 / 管理 LoRA 触发词</summary>
+        <button type="button" class="btn secondary full-width" id="toggleLoraManageBtn" style="margin-top:10px;">添加 / 管理 LoRA 触发词 ▾</button>
+
+        <div class="lora-manage-panel hidden" id="loraManagePanel" style="margin-top:8px;">
           <div class="field-block">
-            <input type="text" id="loraNameInput" class="input" maxlength="40" placeholder="LoRA 名称（如：银狐角色 / 丝袜质感）">
+            <input type="text" id="loraNameInput" class="input" placeholder="LoRA 名称（如：银狐角色 / 丝袜质感）">
           </div>
           <div class="field-block">
             <input type="text" id="loraTriggerInput" class="input mono" placeholder="触发词（勾选后自动插入，如：white fox ears, fluffy tail）">
@@ -244,7 +245,7 @@
             <button type="button" class="btn secondary" id="addLoraBtn">+ 添加</button>
           </div>
           <div class="ud-list" id="loraManageList"></div>
-        </details>
+        </div>
       </div>
     </section>
 
@@ -314,10 +315,10 @@
             <input type="number" id="apiSeedInput" class="input mono" step="1">
           </div>
         </div>
-        <details class="fold">
-          <summary>高级额外参数（JSON 对象，可选）</summary>
+        <button type="button" class="mini-btn" id="toggleExtraJsonBtn" style="margin-top:10px;">高级额外参数（JSON，可选）▾</button>
+        <div class="field-block hidden" id="extraJsonPanel">
           <textarea id="apiExtraJsonInput" class="textarea mono" rows="2" placeholder='例如：{"scheduler": "SGM Uniform"}'></textarea>
-        </details>
+        </div>
       </div>
 
       <div class="card">
