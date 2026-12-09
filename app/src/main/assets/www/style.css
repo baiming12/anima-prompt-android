@@ -668,3 +668,66 @@ code {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
+
+/* 模型分组标签、剪贴板面板、LoRA 芯片 */
+.clip-toolbar,
+.model-tabs,
+.lora-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.clip-toolbar {
+  margin-bottom: 10px;
+}
+
+.model-tabs {
+  margin-bottom: 10px;
+}
+
+.model-tab {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.model-tab.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: #ede9fe;
+  font-weight: 700;
+}
+
+.clip-panel {
+  margin-bottom: 10px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed rgba(139, 92, 246, 0.45);
+  background: #141220;
+}
+
+.lora-quick-wrap {
+  margin-top: 10px;
+}
+
+.lora-chip {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lora-chip.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: #ede9fe;
+  font-weight: 700;
+}

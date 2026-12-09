@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyTag, convertPrompt, extractCleanTags } from '../app/src/main/assets/www/converter.js';
 import {
-    BUILTIN_ARTIST_PRESETS, DEFAULT_API_CONFIG, assemblePrompts, buildAuthHeader, createDefaultState, normalizeState, splitAndDedupTags,
+    BUILTIN_ARTIST_PRESETS, DEFAULT_API_CONFIG, assemblePrompts, buildAuthHeader, createDefaultState,
+    inferPresetModelGroup, normalizeState, parseImportedLorasText, parseImportedPresetsText, splitAndDedupTags,
 } from '../app/src/main/assets/www/presets.js';
 
 test('核心词典转换：与原版 anima-prompt-tool 三分组结果一致，未命中如实报出', () => {
@@ -143,11 +144,41 @@ test('内置 8 套 Anima 画师串 + Turbo 默认参数及 v1 -> v2 无损升级
         ],
         activePresetId: 'anima-clean',
     });
-    assert.equal(upgraded.version, 2);
+    assert.equal(upgraded.version, 3);
     assert.equal(upgraded.api.auth, 'nm_saved_token');
     assert.equal(upgraded.api.model, 'WAI-Anima-Turbo');
     assert.equal(upgraded.activePresetId, 'anima-dark-painterly');
     assert.ok(upgraded.presets.some((p) => p.id === 'user-1'));
     assert.ok(!upgraded.presets.some((p) => p.id === 'anima-sample-painterly'));
     assert.equal(upgraded.presets.length, 10); // 1 用户自建 + 9 内置
+});
+
+test('双端剪贴板互导画师串（兼容 st-ai-image 对象格式）、模型分组与可激活 LoRA 触发词拼接', () => {
+    const fromStPlugin = parseImportedPresetsText(JSON.stringify({
+        灵动暗夜厚涂: { prefix: '(ask:0.95)', suffix: 'painterly', negative: 'bad', group: 'illustrious' },
+        '[Anima] 测试': { prefix: '@wlop', suffix: '', negative: '' },
+    }));
+    assert.equal(fromStPlugin.length, 2);
+    assert.equal(inferPresetModelGroup(fromStPlugin[0]), 'illustrious');
+    assert.equal(inferPresetModelGroup(fromStPlugin[1]), 'anima');
+
+    const loras = parseImportedLorasText(JSON.stringify([
+        { name: '银狐', trigger: 'white fox ears, fluffy tail', loraTag: '', position: 'prefix', enabled: true },
+        { name: '光瓣', trigger: 'drifting petals', loraTag: '<lora:petals:0.8>', position: 'suffix', enabled: true },
+        { name: '未勾选', trigger: 'hidden_word', loraTag: '', position: 'prefix', enabled: false },
+    ]));
+    const state = createDefaultState();
+    state.permanent.enablePrefix = true;
+    state.permanent.prefix = 'masterpiece';
+    state.permanent.enableSuffix = false;
+    state.presets = [{ id: 'p', name: 'A', group: 'anima', prefix: '@ask', suffix: 'depth of field', negative: 'blurry' }];
+    state.activePresetId = 'p';
+    state.loras = loras;
+
+    const out = assemblePrompts({ convertedTags: ['1girl', 'smile'], naturalEn: 'She smiles softly.', state });
+    assert.equal(
+        out.positive,
+        'masterpiece, @ask, white fox ears, fluffy tail, 1girl, smile, <lora:petals:0.8>, drifting petals, depth of field, She smiles softly.',
+    );
+    assert.doesNotMatch(out.positive, /hidden_word/);
 });

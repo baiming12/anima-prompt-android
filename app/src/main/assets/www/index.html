@@ -41,6 +41,11 @@
           <button type="button" class="icon-btn" id="quickRandomBtn" title="随机切换一套画师串">🎲</button>
         </div>
 
+        <div class="lora-quick-wrap hidden" id="quickLoraWrap">
+          <div class="field-label" style="margin-bottom:4px;">激活 LoRA 触发词（点按勾选）</div>
+          <div class="lora-chips" id="quickLoraChips"></div>
+        </div>
+
         <div class="chip-row">
           <label class="chip-toggle"><input type="checkbox" id="toggleArtistPreset"><span>套用画师串</span></label>
           <label class="chip-toggle"><input type="checkbox" id="togglePermPrefix"><span>常驻前置</span></label>
@@ -130,12 +135,29 @@
 
       <div class="card">
         <div class="card-head">
-          <span class="card-title">多套画师串预设库</span>
+          <span class="card-title">多套画师串预设库（按模型分组）</span>
           <div class="head-actions">
-            <button type="button" class="mini-btn" id="importPresetsBtn">导入</button>
-            <button type="button" class="mini-btn" id="exportPresetsBtn">导出</button>
+            <button type="button" class="mini-btn" id="importPresetsBtn">文件导入</button>
+            <button type="button" class="mini-btn" id="exportPresetsBtn">文件导出</button>
           </div>
         </div>
+
+        <div class="clip-toolbar">
+          <button type="button" class="mini-btn primary-tint" id="clipCopyOnePresetBtn">📋 复制当前</button>
+          <button type="button" class="mini-btn primary-tint" id="clipCopyAllPresetsBtn">📋 复制全部</button>
+          <button type="button" class="mini-btn primary-tint" id="clipImportPresetsToggleBtn">📥 剪贴板导入</button>
+        </div>
+
+        <div class="clip-panel hidden" id="presetClipPanel">
+          <textarea id="presetClipInput" class="textarea mono" rows="3" placeholder="粘贴画师串 JSON（与 st-ai-image 插件双向互通）"></textarea>
+          <div class="btn-row" style="margin-top:8px;">
+            <button type="button" class="mini-btn" id="readPresetClipBtn">读取剪贴板</button>
+            <button type="button" class="mini-btn primary-tint" id="confirmPresetClipBtn">确认导入</button>
+            <button type="button" class="mini-btn" id="closePresetClipBtn">收起</button>
+          </div>
+        </div>
+
+        <div class="model-tabs" id="presetModelTabs"></div>
 
         <label class="switch-row" style="margin-bottom: 10px;">
           <input type="checkbox" id="randomPresetToggle">
@@ -155,9 +177,19 @@
           <span class="card-title">编辑当前画师串</span>
           <button type="button" class="mini-btn danger" id="delPresetBtn">删除</button>
         </div>
-        <div class="field-block">
-          <label class="field-label" for="presetNameInput">预设名称</label>
-          <input type="text" id="presetNameInput" class="input" maxlength="40" placeholder="例如：Anima 暗调厚涂">
+        <div class="grid-2">
+          <div class="field-block" style="margin-top:0;">
+            <label class="field-label" for="presetNameInput">预设名称</label>
+            <input type="text" id="presetNameInput" class="input" maxlength="40" placeholder="例如：暗夜电影厚涂">
+          </div>
+          <div class="field-block" style="margin-top:0;">
+            <label class="field-label" for="presetGroupSelect">所属模型分组</label>
+            <select id="presetGroupSelect" class="select">
+              <option value="anima">Anima</option>
+              <option value="illustrious">Illustrious</option>
+              <option value="other">其他</option>
+            </select>
+          </div>
         </div>
         <div class="field-block">
           <label class="field-label" for="presetPrefixInput">画师串前置正面（Anima 画师名记得加 @，如 @ask \(askzy\)）</label>
@@ -171,6 +203,48 @@
           <label class="field-label" for="presetNegativeInput">画师串专属负面（可选，自动与常驻负面合并去重）</label>
           <textarea id="presetNegativeInput" class="textarea mono" rows="2" placeholder="overexposed, flat color"></textarea>
         </div>
+      </div>
+
+      <div class="card" id="loraManagerCard">
+        <div class="card-head">
+          <span class="card-title">激活 LoRA 触发词（可多选叠加）</span>
+          <div class="head-actions">
+            <button type="button" class="mini-btn primary-tint" id="clipCopyLorasBtn">📋 复制</button>
+            <button type="button" class="mini-btn primary-tint" id="clipImportLorasToggleBtn">📥 导入</button>
+          </div>
+        </div>
+
+        <div class="clip-panel hidden" id="loraClipPanel">
+          <textarea id="loraClipInput" class="textarea mono" rows="2" placeholder="粘贴 LoRA JSON（与 st-ai-image 插件互通）"></textarea>
+          <div class="btn-row" style="margin-top:8px;">
+            <button type="button" class="mini-btn" id="readLoraClipBtn">读取剪贴板</button>
+            <button type="button" class="mini-btn primary-tint" id="confirmLoraClipBtn">确认导入</button>
+            <button type="button" class="mini-btn" id="closeLoraClipBtn">收起</button>
+          </div>
+        </div>
+
+        <div class="lora-chips" id="manageLoraChips"></div>
+
+        <details class="fold" style="margin-top:10px;">
+          <summary>添加 / 管理 LoRA 触发词</summary>
+          <div class="field-block">
+            <input type="text" id="loraNameInput" class="input" maxlength="40" placeholder="LoRA 名称（如：银狐角色 / 丝袜质感）">
+          </div>
+          <div class="field-block">
+            <input type="text" id="loraTriggerInput" class="input mono" placeholder="触发词（勾选后自动插入，如：white fox ears, fluffy tail）">
+          </div>
+          <div class="field-block">
+            <input type="text" id="loraTagInput" class="input mono" placeholder="可选 <lora:文件名:0.8>（Nightmare Mobile 留空即可）">
+          </div>
+          <div class="btn-row">
+            <select id="loraPosSelect" class="select flex-1">
+              <option value="prefix">前置（紧跟画师串后）</option>
+              <option value="suffix">后置（紧跟转换标签后）</option>
+            </select>
+            <button type="button" class="btn secondary" id="addLoraBtn">+ 添加</button>
+          </div>
+          <div class="ud-list" id="loraManageList"></div>
+        </details>
       </div>
     </section>
 

@@ -153,6 +153,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun readClipboard(): String {
+            return try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val clip = cm.primaryClip
+                if (clip != null && clip.itemCount > 0) {
+                    clip.getItemAt(0).coerceToText(this@MainActivity)?.toString() ?: ""
+                } else {
+                    ""
+                }
+            } catch (_: Throwable) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
         fun getDbStatus(): String = tagDb.getStatusJson()
 
         @JavascriptInterface

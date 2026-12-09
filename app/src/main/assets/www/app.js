@@ -1,6 +1,8 @@
 import { GROUP_ORDER, convertPrompt, extractCleanTags } from './converter.js';
 import {
-    DEFAULT_PERMANENT, assemblePrompts, buildAuthHeader, countTags, normalizeState, resolveActivePreset,
+    DEFAULT_PERMANENT, MODEL_GROUPS, assemblePrompts, buildAuthHeader, countTags,
+    inferPresetModelGroup, normalizeLoraList, normalizeState, parseImportedLorasText,
+    parseImportedPresetsText, resolveActivePreset,
 } from './presets.js';
 
 const STORAGE_KEY = 'anima_prompt_android_state_v1';
@@ -16,6 +18,7 @@ let genHistory = [];
 let generating = false;
 let groupsExpanded = false;
 let missExpanded = false;
+let presetModelFilter = 'all';
 let toastTimer = null;
 
 function showToast(msg) {
@@ -59,6 +62,17 @@ function copyText(text, label = '内容') {
     navigator.clipboard?.writeText(content)
         .then(() => showToast(`已复制${label}`))
         .catch(() => showToast('复制失败'));
+}
+
+async function readClipboardText() {
+    if (bridge?.readClipboard) {
+        try { return String(bridge.readClipboard() || ''); }
+        catch { return ''; }
+    }
+    try {
+        if (navigator.clipboard?.readText) return await navigator.clipboard.readText();
+    } catch { /* fallback to manual paste */ }
+    return '';
 }
 
 /** 构造传给 convertPrompt 的扩展词库适配器。 */
@@ -250,14 +264,36 @@ function renderGroups(result) {
     }
 }
 
-/* ==================== 画师串 & 常驻词 ==================== */
+/* ==================== 画师串 & 常驻词 & LoRA ==================== */
+function renderPresetModelTabs() {
+    const box = $('presetModelTabs');
+    if (!box) return;
+    const counts = { all: state.presets.length, anima: 0, illustrious: 0, other: 0 };
+    for (const p of state.presets) counts[inferPresetModelGroup(p)]++;
+    box.innerHTML = '';
+    for (const [key, label] of MODEL_GROUPS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `model-tab ${presetModelFilter === key ? 'active' : ''}`;
+        btn.textContent = `${label} (${counts[key] ?? 0})`;
+        btn.onclick = () => {
+            presetModelFilter = key;
+            renderPresetModelTabs();
+            renderPresetList();
+        };
+        box.append(btn);
+    }
+}
+
 function renderQuickPresetSelect() {
     const sel = $('quickPresetSelect');
     sel.innerHTML = '';
     for (const p of state.presets) {
         const opt = document.createElement('option');
         opt.value = p.id;
-        opt.textContent = `🎨 ${p.name}`;
+        const g = inferPresetModelGroup(p);
+        const tag = g === 'anima' ? 'Anima' : (g === 'illustrious' ? 'Illustrious' : '其他');
+        opt.textContent = `[${tag}] ${p.name}`;
         sel.append(opt);
     }
     sel.value = state.activePresetId;
@@ -266,7 +302,14 @@ function renderQuickPresetSelect() {
 function renderPresetList() {
     const list = $('presetList');
     list.innerHTML = '';
-    for (const p of state.presets) {
+    const visible = presetModelFilter === 'all'
+        ? state.presets
+        : state.presets.filter((p) => inferPresetModelGroup(p) === presetModelFilter);
+    if (!visible.length) {
+        list.innerHTML = '<div class="muted">该模型分组下暂无画师串，可新建或通过剪贴板导入</div>';
+        return;
+    }
+    for (const p of visible) {
         const row = document.createElement('div');
         row.className = `preset-item ${p.id === state.activePresetId ? 'active' : ''}`;
         const info = document.createElement('div');
@@ -299,10 +342,124 @@ function fillPresetEditor() {
     const current = state.presets.find((p) => p.id === state.activePresetId) || state.presets[0];
     if (!current) return;
     $('presetNameInput').value = current.name;
+    $('presetGroupSelect').value = inferPresetModelGroup(current);
     $('presetPrefixInput').value = current.prefix;
     $('presetSuffixInput').value = current.suffix;
     $('presetNegativeInput').value = current.negative;
     $('delPresetBtn').disabled = state.presets.length <= 1;
+}
+
+function toggleLoraById(id) {
+    state.loras = normalizeLoraList(state.loras).map((item) => (
+        item.id === id ? { ...item, enabled: !item.enabled } : item
+    ));
+    persistState(true);
+    renderLoras();
+    runConversion();
+}
+
+function renderLoras() {
+    const list = normalizeLoraList(state.loras);
+    state.loras = list;
+
+    // 转换页快捷 LoRA 芯片
+    const quickWrap = $('quickLoraWrap');
+    const quickChips = $('quickLoraChips');
+    quickWrap.classList.toggle('hidden', list.length === 0);
+    quickChips.innerHTML = '';
+    for (const item of list) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `lora-chip ${item.enabled ? 'active' : ''}`;
+        btn.textContent = `${item.enabled ? '✓ ' : ''}${item.name}`;
+        btn.onclick = () => toggleLoraById(item.id);
+        quickChips.append(btn);
+    }
+
+    // 画师串页 LoRA 芯片与管理列表
+    const manageChips = $('manageLoraChips');
+    manageChips.innerHTML = '';
+    if (!list.length) {
+        manageChips.innerHTML = '<span class="muted">暂无 LoRA 触发词，展开下方添加；勾选后转换与生图会自动插入触发词。</span>';
+    } else {
+        for (const item of list) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `lora-chip ${item.enabled ? 'active' : ''}`;
+            btn.textContent = `${item.enabled ? '✓ ' : ''}${item.name}`;
+            btn.onclick = () => toggleLoraById(item.id);
+            manageChips.append(btn);
+        }
+    }
+
+    const manageList = $('loraManageList');
+    manageList.innerHTML = '';
+    for (const item of list) {
+        const row = document.createElement('div');
+        row.className = 'ud-row';
+        const left = document.createElement('div');
+        const detail = [item.loraTag, item.trigger].filter(Boolean).join(', ');
+        left.innerHTML = `<strong>${escapeHtml(item.name)}</strong> <span class="badge">${item.position === 'suffix' ? '后置' : '前置'}</span><div class="mono muted">${escapeHtml(detail)}</div>`;
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'mini-btn danger';
+        del.textContent = '删除';
+        del.onclick = () => {
+            state.loras = state.loras.filter((x) => x.id !== item.id);
+            persistState(true);
+            renderLoras();
+            runConversion();
+        };
+        row.append(left, del);
+        manageList.append(row);
+    }
+}
+
+function importPresetsFromText(text) {
+    let incoming;
+    try { incoming = parseImportedPresetsText(text); }
+    catch (e) { return showToast(e.message || '画师串 JSON 解析失败'); }
+    let added = 0;
+    const existingNames = new Set(state.presets.map((p) => p.name));
+    for (const item of incoming) {
+        let name = item.name;
+        if (existingNames.has(name)) {
+            let i = 2;
+            while (existingNames.has(`${name} ${i}`)) i++;
+            name = `${name} ${i}`;
+        }
+        const id = `preset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        state.presets.push({ ...item, id, name });
+        existingNames.add(name);
+        added++;
+    }
+    if (!added) return showToast('未找到可导入的画师串');
+    state.activePresetId = state.presets[state.presets.length - 1].id;
+    persistState(true);
+    renderPresetModelTabs();
+    renderQuickPresetSelect();
+    renderPresetList();
+    fillPresetEditor();
+    runConversion();
+    showToast(`已导入 ${added} 套画师串`);
+}
+
+function importLorasFromText(text) {
+    let incoming;
+    try { incoming = parseImportedLorasText(text); }
+    catch (e) { return showToast(e.message || 'LoRA JSON 解析失败'); }
+    const existingNames = new Set(state.loras.map((l) => l.name));
+    let added = 0;
+    for (const item of incoming) {
+        if (existingNames.has(item.name)) continue;
+        state.loras.push({ ...item, id: `lora-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` });
+        existingNames.add(item.name);
+        added++;
+    }
+    persistState(true);
+    renderLoras();
+    runConversion();
+    showToast(`已导入 ${added} 条 LoRA 触发词`);
 }
 
 function syncPermanentInputs() {
@@ -617,42 +774,14 @@ function requestImportJson(kind) {
 }
 
 function handleImportedJson(kind, content) {
+    if (kind === 'presets') {
+        importPresetsFromText(content);
+        return;
+    }
     let data;
     try { data = JSON.parse(content); }
     catch { return showToast('文件不是合法 JSON'); }
-
-    if (kind === 'presets') {
-        const incoming = Array.isArray(data)
-            ? data
-            : (data && typeof data === 'object'
-                ? Object.entries(data).map(([name, v]) => ({
-                    name,
-                    prefix: v?.prefix ?? v?.fixedPrompt ?? '',
-                    suffix: v?.suffix ?? v?.fixedPrompt_end ?? '',
-                    negative: v?.negative ?? v?.negativePrompt ?? '',
-                }))
-                : []);
-        let added = 0;
-        for (const item of incoming) {
-            const name = String(item?.name || '').trim();
-            if (!name) continue;
-            const id = `preset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-            state.presets.push({
-                id,
-                name,
-                prefix: String(item.prefix ?? ''),
-                suffix: String(item.suffix ?? ''),
-                negative: String(item.negative ?? ''),
-            });
-            added++;
-        }
-        if (!added) return showToast('未找到可导入的画师串');
-        persistState(true);
-        renderQuickPresetSelect();
-        renderPresetList();
-        fillPresetEditor();
-        showToast(`已导入 ${added} 套画师串`);
-    } else if (kind === 'userDict') {
+    if (kind === 'userDict') {
         if (!data || typeof data !== 'object' || Array.isArray(data)) return showToast('自定义词典格式无效');
         let added = 0;
         for (const [cn, val] of Object.entries(data)) {
@@ -781,9 +910,11 @@ function bindEvents() {
 
     $('addPresetBtn').addEventListener('click', () => {
         const id = `preset-${Date.now()}`;
-        state.presets.push({ id, name: `新画师串 ${state.presets.length + 1}`, prefix: '', suffix: '', negative: '' });
+        const defaultGroup = presetModelFilter === 'all' ? 'anima' : presetModelFilter;
+        state.presets.push({ id, name: `新画师串 ${state.presets.length + 1}`, group: defaultGroup, prefix: '', suffix: '', negative: '' });
         state.activePresetId = id;
         persistState(true);
+        renderPresetModelTabs();
         renderQuickPresetSelect();
         renderPresetList();
         fillPresetEditor();
@@ -796,6 +927,7 @@ function bindEvents() {
         state.presets.push({ ...cur, id, name: `${cur.name} 副本` });
         state.activePresetId = id;
         persistState(true);
+        renderPresetModelTabs();
         renderQuickPresetSelect();
         renderPresetList();
         fillPresetEditor();
@@ -806,6 +938,7 @@ function bindEvents() {
         state.presets = state.presets.filter((p) => p.id !== state.activePresetId);
         state.activePresetId = state.presets[0].id;
         persistState(true);
+        renderPresetModelTabs();
         renderQuickPresetSelect();
         renderPresetList();
         fillPresetEditor();
@@ -826,6 +959,83 @@ function bindEvents() {
     bindPresetField('presetPrefixInput', 'prefix');
     bindPresetField('presetSuffixInput', 'suffix');
     bindPresetField('presetNegativeInput', 'negative');
+
+    $('presetGroupSelect').addEventListener('change', (e) => {
+        const cur = state.presets.find((p) => p.id === state.activePresetId);
+        if (!cur) return;
+        cur.group = e.target.value;
+        persistState(true);
+        renderPresetModelTabs();
+        renderQuickPresetSelect();
+        renderPresetList();
+    });
+
+    // 画师串剪贴板互导
+    $('clipCopyOnePresetBtn').addEventListener('click', () => {
+        const cur = state.presets.find((p) => p.id === state.activePresetId);
+        if (!cur) return;
+        const obj = { [cur.name]: { prefix: cur.prefix, suffix: cur.suffix, negative: cur.negative, group: inferPresetModelGroup(cur) } };
+        copyText(JSON.stringify(obj, null, 2), `画师串「${cur.name}」`);
+    });
+    $('clipCopyAllPresetsBtn').addEventListener('click', () => {
+        const map = {};
+        for (const p of state.presets) {
+            map[p.name] = { prefix: p.prefix, suffix: p.suffix, negative: p.negative, group: inferPresetModelGroup(p) };
+        }
+        copyText(JSON.stringify(map, null, 2), `全部 ${state.presets.length} 套画师串`);
+    });
+    $('clipImportPresetsToggleBtn').addEventListener('click', () => {
+        $('presetClipPanel').classList.toggle('hidden');
+        if (!$('presetClipPanel').classList.contains('hidden')) $('presetClipInput').focus();
+    });
+    $('closePresetClipBtn').addEventListener('click', () => $('presetClipPanel').classList.add('hidden'));
+    $('readPresetClipBtn').addEventListener('click', async () => {
+        const txt = await readClipboardText();
+        if (!txt) return showToast('剪贴板为空或无法读取，请手动粘贴');
+        $('presetClipInput').value = txt;
+        showToast('已读取剪贴板');
+    });
+    $('confirmPresetClipBtn').addEventListener('click', () => {
+        importPresetsFromText($('presetClipInput').value);
+        $('presetClipInput').value = '';
+        $('presetClipPanel').classList.add('hidden');
+    });
+
+    // LoRA 触发词管理与剪贴板互导
+    $('addLoraBtn').addEventListener('click', () => {
+        const name = $('loraNameInput').value.trim();
+        const trigger = $('loraTriggerInput').value.trim();
+        const loraTag = $('loraTagInput').value.trim();
+        const position = $('loraPosSelect').value === 'suffix' ? 'suffix' : 'prefix';
+        if (!name || (!trigger && !loraTag)) return showToast('请填写 LoRA 名称和触发词');
+        state.loras.push({ id: `lora-${Date.now()}`, name, trigger, loraTag, position, enabled: true });
+        $('loraNameInput').value = '';
+        $('loraTriggerInput').value = '';
+        $('loraTagInput').value = '';
+        persistState(true);
+        renderLoras();
+        runConversion();
+        showToast(`已添加并激活 LoRA「${name}」`);
+    });
+    $('clipCopyLorasBtn').addEventListener('click', () => {
+        copyText(JSON.stringify(state.loras, null, 2), `${state.loras.length} 条 LoRA`);
+    });
+    $('clipImportLorasToggleBtn').addEventListener('click', () => {
+        $('loraClipPanel').classList.toggle('hidden');
+        if (!$('loraClipPanel').classList.contains('hidden')) $('loraClipInput').focus();
+    });
+    $('closeLoraClipBtn').addEventListener('click', () => $('loraClipPanel').classList.add('hidden'));
+    $('readLoraClipBtn').addEventListener('click', async () => {
+        const txt = await readClipboardText();
+        if (!txt) return showToast('剪贴板为空或无法读取，请手动粘贴');
+        $('loraClipInput').value = txt;
+        showToast('已读取剪贴板');
+    });
+    $('confirmLoraClipBtn').addEventListener('click', () => {
+        importLorasFromText($('loraClipInput').value);
+        $('loraClipInput').value = '';
+        $('loraClipPanel').classList.add('hidden');
+    });
 
     $('exportPresetsBtn').addEventListener('click', () => exportJson('anima-artist-presets.json', state.presets));
     $('importPresetsBtn').addEventListener('click', () => requestImportJson('presets'));
@@ -937,9 +1147,11 @@ function init() {
     $('inputCharCount').textContent = `${state.lastInput.length} 字`;
 
     syncPermanentInputs();
+    renderPresetModelTabs();
     renderQuickPresetSelect();
     renderPresetList();
     fillPresetEditor();
+    renderLoras();
     syncApiInputs();
     renderUserDict();
     bindEvents();
