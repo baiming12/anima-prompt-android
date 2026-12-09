@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyTag, convertPrompt, extractCleanTags } from '../app/src/main/assets/www/converter.js';
 import {
-    assemblePrompts, buildAuthHeader, createDefaultState, normalizeState, splitAndDedupTags,
+    BUILTIN_ARTIST_PRESETS, DEFAULT_API_CONFIG, assemblePrompts, buildAuthHeader, createDefaultState, normalizeState, splitAndDedupTags,
 } from '../app/src/main/assets/www/presets.js';
 
 test('核心词典转换：与原版 anima-prompt-tool 三分组结果一致，未命中如实报出', () => {
@@ -108,6 +108,7 @@ test('Nightmare Mobile 认证头与状态归一化兼容', () => {
     assert.equal(buildAuthHeader('user:pass'), `Basic ${Buffer.from('user:pass').toString('base64')}`);
 
     const restored = normalizeState({
+        version: 2,
         api: { baseUrl: 'http://127.0.0.1:8080', auth: 'my_token', steps: 6 },
         presets: [{ id: 'mine', name: '我的画师串', prefix: '@my_artist', suffix: '', negative: '' }],
         activePresetId: 'mine',
@@ -118,4 +119,35 @@ test('Nightmare Mobile 认证头与状态归一化兼容', () => {
     assert.equal(restored.api.width, 1024);
     assert.equal(restored.presets.length, 1);
     assert.equal(restored.activePresetId, 'mine');
+});
+
+test('内置 8 套 Anima 画师串 + Turbo 默认参数及 v1 -> v2 无损升级迁移', () => {
+    assert.deepEqual(
+        [DEFAULT_API_CONFIG.steps, DEFAULT_API_CONFIG.cfgScale, DEFAULT_API_CONFIG.samplerName, DEFAULT_API_CONFIG.width, DEFAULT_API_CONFIG.height],
+        [10, 1.0, 'Euler', 1024, 1024],
+    );
+    assert.equal(BUILTIN_ARTIST_PRESETS.length, 9); // 8 套风格 + 1 套原生均衡
+    const names = BUILTIN_ARTIST_PRESETS.map((p) => p.name);
+    for (const expected of ['暗夜电影厚涂', '清冷油画仙气', '半厚涂华丽光影', '锐利高对比御姐', '软萌通透肉感', '轻快日系漫感', '华丽幻想大场景', '潮流张力赛璐璐']) {
+        assert.ok(names.includes(expected), expected);
+    }
+
+    // 模拟从 v1.0.0 升级到 v1.1.0：保留用户 API 令牌和自定义预设，清理旧占位并补全 8 套新预设
+    const upgraded = normalizeState({
+        version: 1,
+        api: { baseUrl: 'http://127.0.0.1:7860', auth: 'nm_saved_token', model: 'WAI-Anima-Turbo' },
+        presets: [
+            { id: 'anima-clean', name: 'Anima 原生均衡（无画师）', prefix: '', suffix: '', negative: '' },
+            { id: 'anima-sample-painterly', name: 'Anima 示例：暗调厚涂（待替换）', prefix: 'old', suffix: '', negative: '' },
+            { id: 'user-1', name: '用户自建', prefix: '@custom', suffix: '', negative: '' },
+        ],
+        activePresetId: 'anima-clean',
+    });
+    assert.equal(upgraded.version, 2);
+    assert.equal(upgraded.api.auth, 'nm_saved_token');
+    assert.equal(upgraded.api.model, 'WAI-Anima-Turbo');
+    assert.equal(upgraded.activePresetId, 'anima-dark-painterly');
+    assert.ok(upgraded.presets.some((p) => p.id === 'user-1'));
+    assert.ok(!upgraded.presets.some((p) => p.id === 'anima-sample-painterly'));
+    assert.equal(upgraded.presets.length, 10); // 1 用户自建 + 9 内置
 });

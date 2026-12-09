@@ -13,9 +13,65 @@ export const DEFAULT_PERMANENT = {
 };
 
 /**
- * 内置 Anima 画师串预设（后续可直接往这里追加你挑选好的 @画师串）。
+ * 内置 Anima 精选画师串预设（均已核对 Danbooru 画师拼写并加 @ 前缀）。
  */
 export const BUILTIN_ARTIST_PRESETS = [
+    {
+        id: 'anima-dark-painterly',
+        name: '暗夜电影厚涂',
+        prefix: String.raw`(@ask \(askzy\):1.0), (@ciloranko:0.85), (@rei \(sanbonzakura\):0.55)`,
+        suffix: 'chiaroscuro, dramatic rim light, painterly, delicate brushwork, depth of field',
+        negative: 'flat color, overexposed, white background',
+    },
+    {
+        id: 'anima-ethereal-oil',
+        name: '清冷油画仙气',
+        prefix: String.raw`(@ask \(askzy\):1.1), (@rei \(sanbonzakura\):0.75), (@reoen:0.6)`,
+        suffix: 'ethereal atmosphere, soft volumetric light, painterly, delicate brushwork, depth of field',
+        negative: 'flat color, overexposed, harsh shadows',
+    },
+    {
+        id: 'anima-wlop-cinematic',
+        name: '半厚涂华丽光影',
+        prefix: '(@wlop:0.9), (@nixeu:0.75), (@guweiz:0.55)',
+        suffix: 'dramatic lighting, glowing particles, cinematic composition, sharp focus, depth of field',
+        negative: 'flat color, cel shading, chibi',
+    },
+    {
+        id: 'anima-sharp-cool',
+        name: '锐利高对比御姐',
+        prefix: String.raw`(@miv4t:0.95), (@dino \(dinoartforame\):0.8), (@liduke:0.55)`,
+        suffix: 'high contrast, dramatic rim light, crisp details, cinematic lighting',
+        negative: 'overexposed, washed out, flat color',
+    },
+    {
+        id: 'anima-soft-moe',
+        name: '软萌通透肉感',
+        prefix: String.raw`(@ningen mame:0.95), (@ke-ta:0.7), (@hiten \(hitenkei\):0.65)`,
+        suffix: 'soft lighting, translucent skin, delicate shading, depth of field',
+        negative: 'harsh shadows, thick outlines, overexposed',
+    },
+    {
+        id: 'anima-light-novel',
+        name: '轻快日系漫感',
+        prefix: String.raw`(@anmi:0.9), (@shiratama \(shiratamaco\):0.8), (@fuzichoco:0.55)`,
+        suffix: 'vibrant colors, soft rim light, delicate brushwork, airy atmosphere',
+        negative: 'muddy colors, dark murky background, thick outlines',
+    },
+    {
+        id: 'anima-grand-fantasy',
+        name: '华丽幻想大场景',
+        prefix: '(@torino aqua:0.95), (@rella:0.75), (@fuzichoco:0.6)',
+        suffix: 'intricate background, lens flare, ethereal lighting, depth of field',
+        negative: 'simple background, white background, flat color',
+    },
+    {
+        id: 'anima-vivid-cel',
+        name: '潮流张力赛璐璐',
+        prefix: '(@mika pikazo:0.85), (@yoneyama mai:0.8), (@morikura en:0.55)',
+        suffix: 'dynamic composition, vivid color palette, crisp lineart, anime coloring',
+        negative: 'dull colors, muddy shading, blurry',
+    },
     {
         id: 'anima-clean',
         name: 'Anima 原生均衡（无画师）',
@@ -23,14 +79,10 @@ export const BUILTIN_ARTIST_PRESETS = [
         suffix: '',
         negative: '',
     },
-    {
-        id: 'anima-sample-painterly',
-        name: 'Anima 示例：暗调厚涂（待替换）',
-        prefix: '(@ask \\(askzy\\):1.0), (@rei \\(sanbonzakura\\):0.6)',
-        suffix: 'cinematic lighting, dramatic rim light, depth of field',
-        negative: 'flat color, overexposed, white background',
-    },
 ];
+
+const LEGACY_PLACEHOLDER_ID = 'anima-sample-painterly';
+const LEGACY_PLACEHOLDER_NAME = 'Anima 示例：暗调厚涂（待替换）';
 
 /**
  * Nightmare Mobile 本地 API 默认参数（面向 WAI Anima v1 Turbo 1024×1024）。
@@ -41,9 +93,9 @@ export const DEFAULT_API_CONFIG = {
     model: '',
     width: 1024,
     height: 1024,
-    steps: 8,
-    cfgScale: 2.0,
-    samplerName: 'Euler a',
+    steps: 10,
+    cfgScale: 1.0,
+    samplerName: 'Euler',
     seed: -1,
     extraJson: '',
 };
@@ -55,7 +107,7 @@ export const DEFAULT_DICT_SETTINGS = {
 
 export function createDefaultState() {
     return {
-        version: 1,
+        version: 2,
         permanent: { ...DEFAULT_PERMANENT },
         presets: BUILTIN_ARTIST_PRESETS.map((p) => ({ ...p })),
         activePresetId: BUILTIN_ARTIST_PRESETS[0].id,
@@ -69,7 +121,7 @@ export function createDefaultState() {
     };
 }
 
-/** 合并本地已保存状态与内置默认值，保证旧配置无损兼容。 */
+/** 合并本地已保存状态与内置默认值，保证旧配置无损兼容并自动补全缺失的新内置画师串。 */
 export function normalizeState(saved) {
     const base = createDefaultState();
     if (!saved || typeof saved !== 'object') return base;
@@ -91,24 +143,40 @@ export function normalizeState(saved) {
                 suffix: String(p.suffix ?? ''),
                 negative: String(p.negative ?? ''),
             }))
-        : base.presets;
+        : base.presets.map((p) => ({ ...p }));
 
-    // 增量补全按名称不存在的内置预设（不覆盖已有同名预设）
-    const existingNames = new Set(presets.map((p) => p.name));
-    for (const builtin of BUILTIN_ARTIST_PRESETS) {
-        if (!existingNames.has(builtin.name) && (!Array.isArray(saved.presets) || !saved.presets.length)) {
-            presets.push({ ...builtin });
-            existingNames.add(builtin.name);
+    // 清理 v1.0.0 未修改过的占位示例
+    const hadPlaceholder = presets.some((p) => p.id === LEGACY_PLACEHOLDER_ID && p.name === LEGACY_PLACEHOLDER_NAME);
+    if (hadPlaceholder) {
+        presets = presets.filter((p) => !(p.id === LEGACY_PLACEHOLDER_ID && p.name === LEGACY_PLACEHOLDER_NAME));
+    }
+
+    // 仅在首次升级到 v2（或旧版缺少内置预设）时按名称/ID 无损增量补全 8 套新预设
+    const savedVersion = Number(saved.version || 0);
+    if (savedVersion < 2 || !Array.isArray(saved.presets) || !saved.presets.length) {
+        const existingIds = new Set(presets.map((p) => p.id));
+        const existingNames = new Set(presets.map((p) => p.name));
+        for (const builtin of BUILTIN_ARTIST_PRESETS) {
+            if (!existingIds.has(builtin.id) && !existingNames.has(builtin.name)) {
+                presets.push({ ...builtin });
+                existingIds.add(builtin.id);
+                existingNames.add(builtin.name);
+            }
         }
     }
-    if (!presets.length) presets = base.presets;
+    if (!presets.length) presets = base.presets.map((p) => ({ ...p }));
 
-    const activePresetId = presets.some((p) => p.id === saved.activePresetId)
+    let activePresetId = presets.some((p) => p.id === saved.activePresetId)
         ? saved.activePresetId
         : presets[0].id;
+    if (savedVersion < 2 && (saved.activePresetId === LEGACY_PLACEHOLDER_ID || saved.activePresetId === 'anima-clean')) {
+        if (presets.some((p) => p.id === 'anima-dark-painterly')) {
+            activePresetId = 'anima-dark-painterly';
+        }
+    }
 
     return {
-        version: 1,
+        version: 2,
         permanent,
         presets,
         activePresetId,
